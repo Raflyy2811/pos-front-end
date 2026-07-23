@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_flutter/core/utils/currency_formatter.dart';
 import 'package:pos_flutter/core/utils/date_formatter.dart';
+import 'package:pos_flutter/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pos_flutter/features/pos/data/models/cart_item_model.dart';
+import 'package:pos_flutter/features/pos/presentation/utils/receipt_mapper.dart';
+import 'package:pos_flutter/features/printer/presentation/providers/printer_provider.dart';
 import 'package:pos_flutter/shared/theme/app_colors.dart';
 
-class ReceiptDialog extends StatelessWidget {
+class ReceiptDialog extends ConsumerStatefulWidget {
   final TransactionResponseModel transaction;
   final double paidAmount;
   final double changeAmount;
@@ -17,7 +21,67 @@ class ReceiptDialog extends StatelessWidget {
   });
 
   @override
+  ConsumerState<ReceiptDialog> createState() => _ReceiptDialogState();
+}
+
+class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
+  bool _hasAutoPrinted = false;
+  bool _isPrinting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Auto-print begitu dialog struk muncul, setelah frame pertama selesai render.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePrint(isAuto: true);
+    });
+  }
+
+  Future<void> _handlePrint({bool isAuto = false}) async {
+    final selectedPrinter = ref.read(selectedPrinterProvider).valueOrNull;
+
+    if (selectedPrinter == null) {
+      if (!isAuto && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Printer belum dipilih. Atur di menu Pengaturan.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (isAuto) {
+      if (_hasAutoPrinted) return;
+      _hasAutoPrinted = true;
+    }
+
+    if (mounted) setState(() => _isPrinting = true);
+
+    final storeName = ref.read(currentUserProvider)?.branchName ?? 'Toko Saya';
+    final receiptData = widget.transaction.toReceiptData(storeName: storeName);
+
+    final success =
+        await ref.read(printReceiptActionProvider.notifier).print(receiptData);
+
+    if (!mounted) return;
+    setState(() => _isPrinting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content:
+            Text(success ? 'Struk berhasil dicetak' : 'Gagal mencetak struk'),
+        backgroundColor: success ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final transaction = widget.transaction;
+    final paidAmount = widget.paidAmount;
+    final changeAmount = widget.changeAmount;
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: SizedBox(
@@ -126,11 +190,39 @@ class ReceiptDialog extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
+
+              // Print status indicator
+              if (_isPrinting)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 8),
+                      Text('Mencetak struk...',
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
 
               // Actions
               Row(
                 children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isPrinting ? null : () => _handlePrint(),
+                      icon: const Icon(Icons.print_outlined, size: 16),
+                      label: const Text('Cetak Ulang'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => Navigator.pop(context),
@@ -138,17 +230,18 @@ class ReceiptDialog extends StatelessWidget {
                       label: const Text('Tutup'),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.add_shopping_cart, size: 16),
-                      label: const Text('Transaksi Baru'),
-                      style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.success),
-                    ),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.add_shopping_cart, size: 16),
+                  label: const Text('Transaksi Baru'),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.success),
+                ),
               ),
             ],
           ),
