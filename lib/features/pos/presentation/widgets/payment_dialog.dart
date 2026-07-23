@@ -326,8 +326,8 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           ),
         );
       } else {
-        final error = ref.read(createTransactionProvider).error;
-        _showError(error?.toString() ?? 'Transaksi gagal');
+        final errorState = ref.read(createTransactionProvider);
+        _showError(errorState.error?.toString() ?? 'Transaksi gagal');
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

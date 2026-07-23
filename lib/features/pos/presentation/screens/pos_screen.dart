@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_flutter/features/pos/presentation/providers/cart_provider.dart';
 import 'package:pos_flutter/features/pos/presentation/providers/pos_provider.dart';
 import 'package:pos_flutter/features/pos/presentation/widgets/cart_panel.dart';
 import 'package:pos_flutter/features/pos/presentation/widgets/product_grid.dart';
